@@ -10,7 +10,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import com.amandhakar.apkforge.UiState
+import com.amandhakar.apkforge.agent.AgentPrefs
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -42,6 +50,7 @@ fun SettingsScreen(
                 else OutlinedButton({ confirmDelete = true }) { Text("Delete key") }
             }
         }
+        AgentsSetting()
         if (confirmDelete) AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete the signing key?") },
@@ -75,5 +84,32 @@ fun SettingsScreen(
                 fontSize = 11.sp,
             )
         }
+    }
+}
+
+/** Settings > AI agents: off by default. Turning it on lets agent apps ask (once each) to use Apkforge's tools. */
+@Composable
+private fun AgentsSetting() {
+    val context = LocalContext.current
+    val prefs = remember { AgentPrefs(context) }
+    var on by remember { mutableStateOf(prefs.enabled) }
+    // The SDK asks "may this agent app use Apkforge?" in a notification, so Android 13+ needs the permission.
+    val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("AI agents", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Off by default. When on, agent apps like Agent Bridge can list your installed apps and get an app's APK files, " +
+                    "or save them to Download/Apkforge. Each agent app needs your OK once, in a notification.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Switch(on, { v ->
+            prefs.enabled = v
+            on = v
+            if (v && Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        })
     }
 }

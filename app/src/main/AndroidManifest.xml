@@ -4,6 +4,9 @@
     <!-- Needed to hand a rebuilt APK to Android's installer (Android still asks the user each time). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- The Agent Tools SDK adds POST_NOTIFICATIONS: it asks the user in a notification before an agent app
+         may use Apkforge's tools. -->
+
     <!-- No INTERNET permission on purpose: everything runs offline on the device.
          No QUERY_ALL_PACKAGES either. The query below lets the app see apps that have a launcher icon,
          and nothing more. -->
@@ -43,5 +46,17 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- Tools for AI agents through Agent Bridge. Off until Settings > AI agents is turned on. -->
+        <service
+            android:name=".agent.ApkforgeAgentTools"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="io.github.amandhakar.agenttools.TOOL_SERVICE" />
+            </intent-filter>
+            <meta-data
+                android:name="io.github.amandhakar.agenttools.DESCRIPTION"
+                android:value="List the apps installed on the phone and hand over an app's APK files (base and splits)" />
+        </service>
     </application>
 </manifest>

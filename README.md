@@ -164,6 +164,20 @@ phone: action names, counts and error types, with file names, paths and URIs rem
 it in Settings and share it with **Share log**. The app has no `INTERNET` permission, so it cannot
 send anything by itself; sharing is always your action.
 
+## AI agents (optional)
+
+Settings has an **AI agents** switch, off by default. When on, agent apps that use the
+[Agent Tools SDK](https://github.com/aman-dhakar-191/AgentBridge), such as Agent Bridge, can use three tools.
+Each agent app has to be allowed once, in a notification.
+
+- `list_apps`: installed apps with a launcher icon (name, package, version, APK size, split count), searchable.
+- `get_apk`: one APK file of an app (`base.apk` or a split by name) as a file. Files bigger than one reply come in
+  8 MB pieces (`part` 0, 1, 2 ...) with the whole file's SHA-256, so the agent can join and check them.
+- `save_apk`: copies all of an app's APK files to `Download/Apkforge/<app>-<version>/` for you to share.
+
+The tools only read other apps' files; nothing is sent anywhere except to the agent app you allowed.
+Apkforge still has no `INTERNET` permission. The SDK adds `POST_NOTIFICATIONS` for the Allow notification.
+
 ## Building
 
 Needs JDK 17+ and the Android SDK (platform 35, build-tools 35). Put the SDK path in
