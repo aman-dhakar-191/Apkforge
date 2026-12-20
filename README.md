@@ -167,15 +167,27 @@ send anything by itself; sharing is always your action.
 ## AI agents (optional)
 
 Settings has an **AI agents** switch, off by default. When on, agent apps that use the
-[Agent Tools SDK](https://github.com/aman-dhakar-191/AgentBridge), such as Agent Bridge, can use three tools.
-Each agent app has to be allowed once, in a notification.
+[Agent Tools SDK](https://github.com/aman-dhakar-191/AgentBridge), such as Agent Bridge, can use these tools.
+Each agent app has to be allowed once, in a notification. Long answers come in pages (`offset`, then each
+`next_offset` until `done`), and every reply but `get_apk`'s stays under 100,000 characters, one piece for the bridge.
 
-- `list_apps`: installed apps with a launcher icon (name, package, version, APK size, split count), searchable.
-- `get_apk`: one APK file of an app (`base.apk` or a split by name) as a file. Files bigger than one reply come in
-  8 MB pieces (`part` 0, 1, 2 ...) with the whole file's SHA-256, so the agent can join and check them.
-- `save_apk`: copies all of an app's APK files to `Download/Apkforge/<app>-<version>/` for you to share.
+- `list_apps`: installed apps with a launcher icon (name, package, version, installer, APK size, split names), searchable.
+- `app_overview`: version, min and target SDK, signing certificate SHA-256, installer, install and update times,
+  component counts and requested permissions (with whether each is granted).
+- `manifest`: the decoded `AndroidManifest.xml` as text (base or a split).
+- `list_files`: the files inside an APK or split, one folder at a time (or `recursive`), with sizes.
+- `read_file`: one file inside an APK, as text (text files and compiled XML, decoded) or base64, paged, with the
+  file's size and SHA-256.
+- `get_apk`: one APK file (`base.apk` or a split by name) as a file, in chunks (`offset`, `length`; 2 MB by default,
+  at most 8 MB) with the whole file's size and SHA-256, so the agent can join and check them.
+- `list_classes`: class names across every `classes*.dex` of the base and splits, sorted, by `prefix`, with
+  per-package counts for browsing.
+- `search_strings`: string constants in the code (const-strings and static String fields) that contain a query,
+  each with how many places use it.
+- `save_apk`: copies all of an app's APK files to `Download/Apkforge/<app>-<version>/` for you to share. This is the
+  only tool that writes anything: new files in Download.
 
-The tools only read other apps' files; nothing is sent anywhere except to the agent app you allowed.
+Apart from `save_apk`, the tools only read other apps' files; nothing is sent anywhere except to the agent app you allowed.
 Apkforge still has no `INTERNET` permission. The SDK adds `POST_NOTIFICATIONS` for the Allow notification.
 
 ## Building

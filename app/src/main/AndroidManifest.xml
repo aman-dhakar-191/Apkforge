@@ -56,7 +56,7 @@
             </intent-filter>
             <meta-data
                 android:name="io.github.amandhakar.agenttools.DESCRIPTION"
-                android:value="List the apps installed on the phone and hand over an app's APK files (base and splits)" />
+                android:value="Look inside the apps installed on the phone: their manifest, files, classes and strings, and hand over their APK files (base and splits)" />
         </service>
     </application>
 </manifest>

@@ -99,8 +99,9 @@ private fun AgentsSetting() {
         Column(Modifier.weight(1f)) {
             Text("AI agents", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Off by default. When on, agent apps like Agent Bridge can list your installed apps and get an app's APK files, " +
-                    "or save them to Download/Apkforge. Each agent app needs your OK once, in a notification.",
+                "Off by default. When on, agent apps like Agent Bridge can list your installed apps, look inside them (manifest, " +
+                    "files, classes, strings), get their APK files, or save them to Download/Apkforge. Each agent app needs your " +
+                    "OK once, in a notification.",
                 style = MaterialTheme.typography.bodySmall,
             )
         }
