@@ -6,6 +6,8 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import com.amandhakar.apkforge.core.InstalledApp
 import com.amandhakar.apkforge.core.InstalledApps
@@ -14,6 +16,7 @@ import com.amandhakar.apkforge.core.ResourceResult
 import com.amandhakar.apkforge.core.ResourceTable
 import com.amandhakar.apkforge.inspect.ArscReader
 import com.amandhakar.apkforge.inspect.AxmlDecoder
+import com.amandhakar.apkforge.code.SmaliService
 import com.amandhakar.apkforge.inspect.InstalledAppsReader
 import com.amandhakar.apkforge.log.DebugLog
 import io.github.amandhakar.agenttools.AgentTool
@@ -43,7 +46,8 @@ class ApkforgeAgentTools : AgentToolService() {
         "Apkforge reads the apps installed on this phone and what is inside their APK files. Android lets Apkforge " +
             "see only apps with a launcher icon. Start with list_apps to find the package. app_overview gives the " +
             "version, SDK levels, signing certificate and permissions; manifest the decoded AndroidManifest.xml. " +
-            "list_files and read_file look inside an APK; list_classes and search_strings look at its code. " +
+            "list_files and read_file look inside an APK; list_classes and search_strings look at its code, and " +
+            "decompile_class shows one class's code as smali (outline first for a big class, or one method). " +
             "get_apk hands over a whole APK file in chunks: call it with offset 0, then each next_offset until done " +
             "is true, join the chunks in order and check the joined file against sha256. Split apps have a base.apk " +
             "plus split APKs (list_apps and get_apk list them); ask for one by its name with split. Long answers " +
@@ -51,7 +55,7 @@ class ApkforgeAgentTools : AgentToolService() {
             "Download/Apkforge folder for the user."
 
     override fun tools(): List<AgentTool> =
-        listOf(listApps, appOverview, manifest, listFiles, readFile, getApk, listClasses, searchStrings, saveApk)
+        listOf(listApps, appOverview, manifest, listFiles, readFile, getApk, listClasses, searchStrings, decompileClass, saveApk)
 
     private fun log(name: String, vararg details: Pair<String, Any?>) {
         try { debugLog.event(name, *details) } catch (_: Exception) { }
@@ -625,6 +629,111 @@ class ApkforgeAgentTools : AgentToolService() {
                     .put("offset", offset).put("next_offset", next ?: JSONObject.NULL).put("done", next == null)
                     .put("matches", list),
             )
+        }
+
+    // ---------------------------------------------------------------- decompile_class
+
+    /**
+     * Reads smali (it keeps the last dex file it opened, up to 64 MB) and the last class's text, so asking for the
+     * next page or another class in the same dex file is quick. Both are let go two minutes after the last call.
+     */
+    private var smali: SmaliService? = null
+    private var codeCache: Pair<String, ClassCode.Result>? = null
+    private val codeLock = Mutex()
+    private val idle = Handler(Looper.getMainLooper())
+    private val forgetCode = Runnable { synchronized(this@ApkforgeAgentTools) { smali = null; codeCache = null } }
+
+    private fun keepCodeFor2Minutes() {
+        idle.removeCallbacks(forgetCode)
+        idle.postDelayed(forgetCode, 120_000)
+    }
+
+    private val decompileClass =
+        AgentTool(
+            name = "decompile_class",
+            title = "Read a class's code",
+            description = "One class of an app's code as smali (Dalvik assembly, with .line numbers where the app " +
+                "kept them), found across every dex file of its base and split APKs. class is the full name, like " +
+                "com.example.ble.BleManager or com.example.Foo\$Inner (list_classes gives them). For a big class " +
+                "start with outline (fields and method signatures only), then ask for one method by name (every " +
+                "overload) or by signature like send([B)V. include_inner adds its inner classes and lambdas " +
+                "(Foo\$1, Foo\$Bar...). Long code comes in pages: ask again with offset = next_offset until done is true.",
+            inputSchema = schema {
+                string("package", "The app's package name, from list_apps", required = true)
+                string("class", "The class's full name, like \"com.example.ble.BleManager\"", required = true)
+                string("method", "Only this method: its name (all overloads) or the start of its signature, like \"send(\"")
+                boolean("outline", "Only the class line, fields and method signatures, no code (default false)")
+                boolean("include_inner", "Also show its inner classes and lambdas, up to ${ClassCode.MAX_INNER} (default false)")
+                integer("offset", "Character to start from (default 0)", min = 0)
+                integer("length", "Most characters to return (default and most ${ApkContents.TEXT_PAGE_CHARS})", min = 1000)
+            },
+        ) { args ->
+            val (t, err) = target(args)
+            if (t == null) return@AgentTool err!!
+            val className = args.optString("class").trim()
+            if (className.isEmpty()) return@AgentTool ToolResult.error("Give the class's full name in class, from list_classes.")
+            val method = args.optString("method").trim()
+            val outline = args.optBoolean("outline", false)
+            val withInner = args.optBoolean("include_inner", false)
+            val index = try {
+                indexOf(t)
+            } catch (e: Exception) {
+                return@AgentTool ToolResult.error("Couldn't read ${t.app.label}'s code: ${e.javaClass.simpleName}.")
+            }
+            val key = listOf(appKey(t), ClassCode.normalize(className), method, outline, withInner).joinToString("|")
+            val result = try {
+                codeLock.withLock {
+                    withContext(Dispatchers.IO) {
+                        synchronized(this@ApkforgeAgentTools) { codeCache?.takeIf { it.first == key }?.second }
+                            ?: run {
+                                val reader = synchronized(this@ApkforgeAgentTools) { smali ?: SmaliService().also { smali = it } }
+                                val apks = t.files.associate { it.name to File(it.path) }
+                                ClassCode.read(index, apks, className, method.ifEmpty { null }, withInner, outline, reader)
+                                    .also { r -> synchronized(this@ApkforgeAgentTools) { codeCache = key to r } }
+                            }
+                    }
+                }
+            } catch (e: ClassCode.NotFound) {
+                val hint = if (e.similar.isEmpty()) "Use list_classes or search_strings to find it."
+                else "Similar names: ${e.similar.joinToString()}."
+                return@AgentTool ToolResult.error("${t.app.label} has no class named '${ClassCode.normalize(className)}'. $hint")
+            } catch (e: ClassCode.NoSuchMethod) {
+                val shown = e.methods.take(60)
+                return@AgentTool ToolResult.error(
+                    "No method '$method' in ${ClassCode.normalize(className)}. Its methods: ${shown.joinToString()}" +
+                        if (e.methods.size > shown.size) " and ${e.methods.size - shown.size} more." else ".",
+                )
+            } catch (e: OutOfMemoryError) {
+                synchronized(this@ApkforgeAgentTools) { smali = null; codeCache = null }
+                log("agent_decompile_failed", "error" to "OutOfMemoryError")
+                return@AgentTool ToolResult.error("The phone ran out of memory reading that dex file. Try without include_inner.")
+            } catch (e: Exception) {
+                log("agent_decompile_failed", "error" to e.javaClass.simpleName)
+                return@AgentTool ToolResult.error("Couldn't read ${ClassCode.normalize(className)}: ${e.message ?: e.javaClass.simpleName}.")
+            } finally {
+                keepCodeFor2Minutes()
+            }
+            val offset = args.optInt("offset", 0)
+            val reply = fitted(if (args.has("length")) args.optInt("length") else ApkContents.TEXT_PAGE_CHARS) { len ->
+                val page = ApkContents.textPage(result.code, offset, len)
+                val o = appJson(t).put("class", result.name).put("dex", result.dex).put("language", "smali")
+                    .put("view", if (outline) "outline" else if (method.isNotEmpty()) "method" else "class")
+                    .put("offset", page.offset).put("length", page.content.length).put("total_chars", page.total)
+                    .put("next_offset", page.nextOffset ?: JSONObject.NULL).put("done", page.nextOffset == null)
+                if (page.offset == 0) {
+                    o.put("method_count", result.methods.size)
+                    if (result.matchedMethods != null) o.put("matched_methods", result.matchedMethods)
+                    o.put("inner_classes", JSONArray(result.inner.take(50)))
+                    if (result.inner.size > 50) o.put("inner_class_count", result.inner.size)
+                    if (withInner && result.innerShown < result.inner.size) {
+                        o.put("note", "Showing ${result.innerShown} of ${result.inner.size} inner classes. Ask for the others by name.")
+                    }
+                    if (result.problems.isNotEmpty()) o.put("unreadable", JSONArray(result.problems.take(20)))
+                }
+                o.put("code", page.content)
+            }
+            log("agent_decompile_class", "chars" to result.code.length)
+            ToolResult.json(reply)
         }
 
     // ---------------------------------------------------------------- save_apk

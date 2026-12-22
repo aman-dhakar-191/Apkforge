@@ -184,6 +184,10 @@ Each agent app has to be allowed once, in a notification. Long answers come in p
   per-package counts for browsing.
 - `search_strings`: string constants in the code (const-strings and static String fields) that contain a query,
   each with how many places use it.
+- `decompile_class`: one class's code as smali (baksmali, with `.line` numbers where the app kept them), found
+  across every dex file of the base and splits. `outline` gives only fields and method signatures, `method` one
+  method (by name, every overload, or by the start of its signature), `include_inner` adds its inner classes and
+  lambdas. Paged. The last dex file read and the last class are kept for two minutes, then let go.
 - `save_apk`: copies all of an app's APK files to `Download/Apkforge/<app>-<version>/` for you to share. This is the
   only tool that writes anything: new files in Download.
 
