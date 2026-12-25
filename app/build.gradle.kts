@@ -78,7 +78,7 @@ dependencies {
     implementation("com.android.tools.smali:smali-baksmali:3.0.10") { exclude(group = "org.jcommander") }
     implementation("com.android.tools.smali:smali:3.0.10") { exclude(group = "org.jcommander"); exclude(group = "org.antlr", module = "antlr") }
     // AI agents (Settings > AI agents, off by default). The SDK also needs coroutines and core-ktx.
-    implementation("aman-dhakar-191:agent-tools-sdk:0.15.0@aar")
+    implementation("aman-dhakar-191:agent-tools-sdk:0.17.0@aar")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
