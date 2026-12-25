@@ -194,6 +194,9 @@ Each agent app has to be allowed once, in a notification. Long answers come in p
 Apart from `save_apk`, the tools only read other apps' files; nothing is sent anywhere except to the agent app you allowed.
 Apkforge still has no `INTERNET` permission. The SDK adds `POST_NOTIFICATIONS` for the Allow notification.
 
+**Settings > Agent apps** opens the SDK's Agent access screen: the agent apps you allowed (each with Remove) and
+every call they made, with details, Export (CSV) and Clear.
+
 ## Building
 
 Needs JDK 17+ and the Android SDK (platform 35, build-tools 35). Put the SDK path in

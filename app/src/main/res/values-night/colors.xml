@@ -1,0 +1,5 @@
+<resources>
+    <!-- The Agent access screen in dark mode, in the colours of the app's dark Material theme. -->
+    <color name="agent_tools_accent">#FFD0BCFF</color>
+    <color name="agent_tools_on_accent">#FF381E72</color>
+</resources>
