@@ -1,5 +1,6 @@
 package com.amandhakar.apkforge.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.amandhakar.apkforge.UiState
 import com.amandhakar.apkforge.agent.AgentPrefs
+import io.github.amandhakar.agenttools.AgentTools
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -51,6 +53,7 @@ fun SettingsScreen(
             }
         }
         AgentsSetting()
+        AgentAppsRow()
         if (confirmDelete) AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete the signing key?") },
@@ -112,5 +115,15 @@ private fun AgentsSetting() {
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
         })
+    }
+}
+
+/** Opens the SDK's Agent access screen. Shown with the switch off too, so past calls can still be read. */
+@Composable
+private fun AgentAppsRow() {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxWidth().clickable { AgentTools.openAccessSettings(context) }.padding(vertical = 4.dp)) {
+        Text("Agent apps", style = MaterialTheme.typography.titleMedium)
+        Text("Which agent apps can use Apkforge, and what they did.", style = MaterialTheme.typography.bodySmall)
     }
 }
